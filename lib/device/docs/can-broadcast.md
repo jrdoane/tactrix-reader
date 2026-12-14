@@ -118,14 +118,14 @@ second. The drive has the same 24 IDs at the same rates.
 | `0D2` | 20 ms | 8 | Brake_2 | The stability control's torque request and limit to the engine, never used: constant `00 00 FF FF`, but for one pulse of b5.5 |
 | `0D3` | 20 ms | 7 | Brake_Type | Brake light; starter; distance counter; counter |
 | `0D4` | 20 ms | 8 | Wheel_Speeds | **Four wheel speeds** |
-| `140` | 10 ms | 8 | Throttle | **Engine RPM, throttle**; pedal; clutch; A/C compressor; accessory-load and off-throttle flags; counter, parity |
+| `140` | 10 ms | 8 | Throttle | **Engine RPM, throttle**; pedal and cruise requests; clutch; A/C compressor; accessory-load and off-throttle flags; counter, parity |
 | `141` | 10 ms | 8 | Engine | Engine speed; requested and actual torque; gear and flags; fuel cut, and whether it is allowed; parity |
-| `144` | 20 ms | 8 | CruiseControl | Brake pedal; available torque; engine-start and warm-up counters; drive-cycle flag; parity |
-| `152` | 20 ms | 8 | Stalk | Brake light, parking brake, reverse; the light switch and the wipers in byte 7; counter, parity |
+| `144` | 20 ms | 8 | CruiseControl | Cruise buttons and state; brake pedal; available torque; engine-start and warm-up counters; drive-cycle flag; parity |
+| `152` | 20 ms | 8 | Stalk | Brake light, parking brake, reverse; the light switch, probable high beams and wipers in byte 7; counter, parity |
 | `154` | 1 s | 7 | | Brake light, parking brake, and reverse again; any door open |
 | `156` | 20 ms | 8 | | Nearly constant; byte 7 follows fuel level |
 | `282` | 50 ms | 8 | Dashlights | Fuel sender; driver's seatbelt; outside temperature; counter |
-| `360` | 50 ms | 8 | Engine_Temp | **Oil and coolant temperature, manifold pressure**; fuel flow; A/C request and radiator fan; drive-cycle and steering-load flags |
+| `360` | 50 ms | 8 | Engine_Temp | **Oil and coolant temperature, manifold pressure**; fuel flow; cruise lamps and target speed; A/C request and radiator fan; drive-cycle and steering-load flags |
 | `361` | 50 ms | 8 | | Gear; check engine lamp; barometric pressure; engine stopped; battery current and probably temperature; counter, parity |
 | `370` | 50 ms | 8 | Steering_Torque_2 | Steering torque, as in `371`; the assist's load on the engine; counter |
 | `371` | 20 ms | 8 | Steering_Torque | **Steering angle**; steering torque and assist |
@@ -271,6 +271,13 @@ The dashboard's Bus tab colours those bits.
 | `:brake` | `0D3` b2.5 | Boolean |
 | `:wheel-speeds` | `0D4`, four 16-bit LE values, 0.05625 km/h per bit | Map of `:front-left`, `:front-right`, `:rear-left`, `:rear-right` in km/h, in opendbc's order |
 | `:pedal-travel` | `140` byte 0 ÷ 2.55 | Percent of the byte's range; full pedal is about 45% on PID `5A` |
+| `:cruise-pedal`, `:effective-pedal` | `140` bytes 4 and 5 respectively ÷ 2.55 | Percent on the pedal travel scale |
+| `:cruise-main-button`, `:cruise-set-button`, `:cruise-accelerate-button` | `144` b0.2, b0.3, b0.4 | True while pressed |
+| `:cruise-accelerate-held` | `144` b1.4 | Probable long press |
+| `:cruise-enabled`, `:cruise-active`, `:cruise-override` | `144` b6.0, b6.1, b6.2 | Main switch on, speed control active, driver overriding with the pedal |
+| `:cruise-lamp`, `:cruise-set-lamp` | `360` b5.4, b5.5 | Cruise and SET indicators |
+| `:cruise-set-speed` | `360` byte 7 | Whole mph on this car, 0 when unset. See [Cruise control](#cruise-control) |
+| `:high-beams` | `152` b7.4 | Probable high beams |
 | `:clutch` | `140` b1.7 | Boolean, true while the clutch pedal is pressed |
 | `:ac-compressor` | `140` b1.6 | Boolean, true while the air conditioning's compressor is engaged |
 | `:accessory-load` | `140` b7.5 | Boolean; it set when the blower was switched on; see [Lights, blower, and air conditioning](#lights-blower-and-air-conditioning) |
@@ -1554,11 +1561,9 @@ Two things it adds about the engine's messages:
   2026-11-18: the wipers were found in a drive in the rain, and are
   decoded. Which stalk setting gives which pattern, the fast speed, and
   the washer are untested.
-- **Cruise control** (`144`): no change that looks like it has been seen.
-  Whether it was used while recording wasn't noted. The bits the WRX's ECU
-  uses for it never changed, so it probably wasn't. They are the bits that
-  move on a BRZ when its cruise control is used; see
-  [A 2017 BRZ's logs](#a-2017-brzs-logs).
+- **Cruise control** was first seen in [the November 19 drive](#cruise-control).
+  Resume after cancellation and the meaning of b1.4 on other long presses
+  remain untested.
 - **`144` bytes 3 and 4 and `156` byte 7:** see
   [Counters and fuel level](#counters-and-fuel-level); the readings there
   are inferences.
@@ -1863,6 +1868,31 @@ Two things that have no other place:
 - **What didn't move.** The cruise control's bits, the high beams
   (`152` b7.4), `0D2`, the doors, and `360` b6.5 and b6.6 never changed,
   and the lights read `0C` throughout.
+
+## Cruise control
+
+`2026-11-19-205110` contains three engagements. At 186.33 s the main
+button toggles cruise on. SET follows at 186.77 s at 113.5 km/h, and
+`360` byte 7 reads 71. Holding accelerate at 278.43–286.35 s raises it
+one step at a time to 80, where the car averages 127.7 km/h. The next
+two engagements start at 70 and 33. A tap at 1200.54 s raises 33 to 34.
+These values fit mph on this car. In all 27,756 frames the SET lamp
+agrees with a nonzero target. The decoder emits zero when the target clears.
+
+The long press sets `144` b1.4 after 0.32 s and the tap leaves it clear.
+Only one long press was recorded. The button may also resume a stored
+speed, but this recording only demonstrates acceleration. The main and
+active flags are independent during shutdown. At 442.21 s the main
+flag clears while the active flag stays set until 442.33 s.
+
+In 34,780 of 34,781 `140` frames with a nonzero cruise request, byte 5
+equals the larger of bytes 0 and 4. Decode byte 5 directly to preserve
+the exception. At 186.83 s the driver requests 64 counts and cruise
+requests 30. The effective request is 64 and `144` b6.2 is set.
+
+The same drive has `152` b7.4 set at 567.65–582.37 s and 763.74–800.30 s
+with the headlights on. This fits the BRZ high-beam reading, though
+there is no independent record of the light switch positions.
 
 ## Next recording
 

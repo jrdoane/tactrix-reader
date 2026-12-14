@@ -36,6 +36,7 @@
    {:id :electrical :section :obd :title "Electrical and gearbox"}
    {:id :other :section :obd :title "Other PIDs"}
    {:id :driver :section :can :title "Driver"}
+   {:id :cruise :section :can :title "Cruise control"}
    {:id :motion :section :can :title "Motion"}
    {:id :wheels :section :can :title "Wheel speeds"}
    {:id :doors :section :can :title "Doors"}

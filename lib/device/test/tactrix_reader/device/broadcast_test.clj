@@ -33,6 +33,28 @@
   (let [decode (fn [id data]
                  (into {} (map (juxt :signal :value))
                        (broadcast/signal-samples {:type :message :id id :timestamp-us 5 :data data})))]
+    ;; 2026-11-19-205110, main, SET with the pedal still down, then
+    ;; a sustained accelerate press. The speed byte is in whole mph.
+    (let [main (decode 0x144 [0xC4 0 0x66 0xB0 0x40 0xA4 0xA1 0])
+          setting (decode 0x144 [0xC8 0 0x66 0xB0 0x40 0xA4 0xA7 0])
+          held (decode 0x144 [0xD0 0x11 0x64 0xB0 0x40 0xA4 0xA3 0])
+          target (decode 0x360 [0xC6 0x0A 0x6C 0x7D 0x25 0x30 1 0x47])
+          pedal (decode 0x140 [0x40 0x0F 0xA3 0x0B 0x1E 0x40 0x31 0x20])]
+      (is (:cruise-main-button main))
+      (is (:cruise-enabled main))
+      (is (false? (:cruise-active main)))
+      (is (:cruise-set-button setting))
+      (is (:cruise-active setting))
+      (is (:cruise-override setting))
+      (is (:cruise-accelerate-button held))
+      (is (:cruise-accelerate-held held))
+      (is (false? (:cruise-override held)))
+      (is (:cruise-lamp target))
+      (is (:cruise-set-lamp target))
+      (is (= 71 (:cruise-set-speed target)))
+      (is (= 11.8 (:cruise-pedal pedal)))
+      (is (= 25.1 (:effective-pedal pedal)))
+      (is (:high-beams (decode 0x152 [0xF9 0x24 0 0 0 0 0 0x1C]))))
     ;; Frames from the 2026-10-28-drive recording, at 120 s in 5th gear at
     ;; about 101 km/h.
     (is (= {:steering-angle -1.3} (decode 0x002 [0xFF 0xF3 0x70 0x03 0x65 0x00 0x00 0x00])))
@@ -45,35 +67,39 @@
     (is (= {:gear 5 :requested-torque 30.2 :engine-torque 26.5 :fuel-cut false}
            (decode 0x141 [0x3E 0x28 0x19 0x28 0x5D 0x0A 0x05 0x00])))
     (is (= {:parking-brake false :reverse false :parking-lights true :headlights true
-            :wiper-sweep false}
+            :high-beams false :wiper-sweep false}
            (decode 0x152 [0xF9 0xA4 0x00 0x00 0x00 0x00 0x00 0x0C])))
     (is (= {:fuel-sender 100 :driver-seatbelt :buckled}
            (decode 0x282 [0x64 0xC0 0x00 0x5E 0x5E 0x00 0x22 0x00])))
-    (is (= {:fuel-flow 0.783 :radiator-fan false :ac-request false}
+    (is (= {:fuel-flow 0.783 :radiator-fan false :ac-request false
+            :cruise-lamp false :cruise-set-lamp false :cruise-set-speed 0}
            (decode 0x360 [0x40 0x04 0x62 0x70 0x13 0x00 0x01 0x00])))
     ;; Braking at 20 s.
     (is (= {:brake-pressure 5} (decode 0x0D1 [0xA9 0x00 0x05 0x00])))
     (is (= {:brake true} (decode 0x0D3 [0x00 0x06 0xE0 0x0F 0x00 0x00 0xDA])))
     ;; Idling in neutral with the parking brake on at the end.
     (is (= {:parking-brake true :reverse false :parking-lights true :headlights true
-            :wiper-sweep false}
+            :high-beams false :wiper-sweep false}
            (decode 0x152 [0xF9 0xD4 0x00 0x00 0x00 0x00 0x08 0x0C])))
     (is (= {:gear :neutral :requested-torque -17.1 :engine-torque 3.1 :fuel-cut false}
            (decode 0x141 [0x65 0x26 0x2F 0x27 0xFE 0x82 0x27 0x00])))
-    (is (= {:pedal-travel 0.0 :clutch false :ac-compressor false :accessory-load false}
+    (is (= {:pedal-travel 0.0 :cruise-pedal 0.0 :effective-pedal 0.0
+            :clutch false :ac-compressor false :accessory-load false}
            (decode 0x140 [0x00 0x0A 0x92 0x42 0x00 0x00 0x09 0x81])))
     ;; 2026-10-30-did-drive: backing out with the clutch slipping at 18 s, a
     ;; tight right turn at 20 km/h at 48 s, and fuel cut in 2nd at 58 s.
-    (is (= {:pedal-travel 13.7 :clutch true :ac-compressor false :accessory-load false}
+    (is (= {:pedal-travel 13.7 :cruise-pedal 0.0 :effective-pedal 13.7
+            :clutch true :ac-compressor false :accessory-load false}
            (decode 0x140 [0x23 0x83 0xD3 0x06 0x00 0x23 0x15 0x00])))
     (is (= {:parking-brake false :reverse true :parking-lights false :headlights false
-            :wiper-sweep false}
+            :high-beams false :wiper-sweep false}
            (decode 0x152 [0xF9 0x04 0x00 0x00 0x00 0x00 0x04 0x02])))
     (is (= {:yaw-rate -38.4 :lateral-acceleration -0.33 :longitudinal-acceleration 0.08}
            (decode 0x0D0 [0xAD 0x0A 0x7A 0xFF 0xD7 0x0B 0xF0 0xF8])))
     (is (= {:gear 2 :requested-torque -26.0 :engine-torque -26.0 :fuel-cut true}
            (decode 0x141 [0x0C 0x26 0x0C 0x26 0x13 0x8C 0x42 0x08])))
-    (is (= {:fuel-flow 0.0 :radiator-fan false :ac-request false}
+    (is (= {:fuel-flow 0.0 :radiator-fan false :ac-request false
+            :cruise-lamp false :cruise-set-lamp false :cruise-set-speed 0}
            (decode 0x360 [0x00 0x00 0x76 0x81 0x0D 0x00 0x01 0x00])))
     ;; 2026-11-11-200210, parked at a fast idle: the light switch turned to
     ;; its first position and then its second, the blower switched on, and
@@ -104,7 +130,7 @@
     ;; 166.5 s, and in one at 300 s, braking, with the headlights on.
     (is (false? (:wiper-sweep (decode 0x152 [0xF1 0x14 0x00 0x00 0x00 0x00 0x00 0x0C]))))
     (is (= {:parking-brake false :reverse false :parking-lights true :headlights true
-            :wiper-sweep true}
+            :high-beams false :wiper-sweep true}
            (decode 0x152 [0xF1 0x44 0x00 0x00 0x00 0x00 0x10 0x4C])))
     ;; The battery current in 2026-10-28-drive: with the ignition on and the
     ;; engine off, pinned while the starter cranks, and charging after the
@@ -132,10 +158,13 @@
            (decode 0x282 [0xE8 0xB1 0x00 0x67 0x67 0x03 0x22 0x00])))
     ;; The start of 2026-11-09-144943, and after coolant passed 71 C (200 s)
     ;; and the fuel gauge dropped a count (500 s).
-    (is (= {:available-torque 137.6 :engine-starts 0x65 :warm-up-cycles 0x23}
-           (decode 0x144 [0xC0 0x01 0x56 0x65 0x23 0xA4 0xA0 0x00])))
-    (is (= {:available-torque 158.4 :engine-starts 0x65 :warm-up-cycles 0x24}
-           (decode 0x144 [0xC0 0x00 0x63 0x65 0x24 0xA4 0xA0 0x00])))
+    (let [off {:cruise-main-button false :cruise-set-button false
+               :cruise-accelerate-button false :cruise-accelerate-held false
+               :cruise-enabled false :cruise-active false :cruise-override false}]
+      (is (= (assoc off :available-torque 137.6 :engine-starts 0x65 :warm-up-cycles 0x23)
+             (decode 0x144 [0xC0 0x01 0x56 0x65 0x23 0xA4 0xA0 0x00])))
+      (is (= (assoc off :available-torque 158.4 :engine-starts 0x65 :warm-up-cycles 0x24)
+             (decode 0x144 [0xC0 0x00 0x63 0x65 0x24 0xA4 0xA0 0x00]))))
     ;; Near its peak, which comes around 4,500 rpm.
     (is (= 184.0 (:available-torque (decode 0x144 [0xC0 0x00 0x73 0x65 0x24 0xA4 0xA0 0x00]))))
     (is (= {:fuel-gauge 17} (decode 0x156 [0x01 0x80 0x00 0x00 0x00 0x00 0x00 0x11])))

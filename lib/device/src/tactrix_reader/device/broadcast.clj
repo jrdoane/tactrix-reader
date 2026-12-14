@@ -124,6 +124,13 @@
           {:signal :pedal-travel :unit :percent :byte-count 1
            :label "Pedal travel" :group :driver
            :decode #(round-to 1 (/ (nth % 0) 2.55))}
+          ;; Read both requests directly, including during handover.
+          {:signal :cruise-pedal :unit :percent :byte-count 5
+           :label "Cruise pedal request" :group :cruise
+           :decode #(round-to 1 (/ (nth % 4) 2.55))}
+          {:signal :effective-pedal :unit :percent :byte-count 6
+           :label "Effective pedal request" :group :driver
+           :decode #(round-to 1 (/ (nth % 5) 2.55))}
           {:signal :clutch :byte-count 2 :decode #(bit-test (nth % 1) 7)
            :label "Clutch" :group :driver :format :pressed-released}
           ;; Where a 2015 WRX's ECU has the compressor's clutch. It set half
@@ -156,7 +163,21 @@
            :label "Fuel cut" :group :engine :format :on-off}]
    ;; Counts that carry over between drives: byte 3 steps when the engine
    ;; starts, and byte 4 once coolant reaches 71 C after a cold start.
-   0x144 [;; The most torque the engine can make at its present speed, less
+   0x144 [{:signal :cruise-main-button :byte-count 1 :decode #(bit-test (nth % 0) 2)
+           :label "Cruise main button" :group :cruise :format :pressed-released}
+          {:signal :cruise-set-button :byte-count 1 :decode #(bit-test (nth % 0) 3)
+           :label "Cruise set button" :group :cruise :format :pressed-released}
+          {:signal :cruise-accelerate-button :byte-count 1 :decode #(bit-test (nth % 0) 4)
+           :label "Cruise accelerate button" :group :cruise :format :pressed-released}
+          {:signal :cruise-accelerate-held :byte-count 2 :decode #(bit-test (nth % 1) 4)
+           :label "Accelerate held (probable)" :group :cruise :format :on-off}
+          {:signal :cruise-enabled :byte-count 7 :decode #(bit-test (nth % 6) 0)
+           :label "Cruise enabled" :group :cruise :format :on-off}
+          {:signal :cruise-active :byte-count 7 :decode #(bit-test (nth % 6) 1)
+           :label "Cruise active" :group :cruise :format :on-off}
+          {:signal :cruise-override :byte-count 7 :decode #(bit-test (nth % 6) 2)
+           :label "Pedal override" :group :cruise :format :on-off}
+          ;; The most torque the engine can make at its present speed, less
           ;; friction: what `141`'s engine torque reaches with the pedal
           ;; on the floor. The scale is the one a 2015 WRX's ECU uses.
           {:signal :available-torque :unit :newton-metres :byte-count 3
@@ -176,6 +197,8 @@
            :label "Parking lights" :group :driver :format :on-off}
           {:signal :headlights :byte-count 8 :decode #(bit-test (nth % 7) 3)
            :label "Headlights" :group :driver :format :on-off}
+          {:signal :high-beams :byte-count 8 :decode #(bit-test (nth % 7) 4)
+           :label "High beams (probable)" :group :driver :format :on-off}
           ;; Set for the 1.2-1.4 s of each sweep of the wipers, and clear
           ;; between sweeps: for 0.1 s while they run, and longer on an
           ;; intermittent setting. `derived` holds it through the gaps, as
@@ -199,6 +222,13 @@
           {:signal :fuel-flow :unit :grams-per-second :byte-count 2
            :label "Fuel flow" :group :engine
            :decode (fn [[low high]] (round-to 3 (* 0.00072 (+ low (* 256 high)))))}
+          {:signal :cruise-lamp :byte-count 6 :decode #(bit-test (nth % 5) 4)
+           :label "Cruise lamp" :group :cruise :format :on-off}
+          {:signal :cruise-set-lamp :byte-count 6 :decode #(bit-test (nth % 5) 5)
+           :label "SET lamp" :group :cruise :format :on-off}
+          ;; This Impreza sends whole mph. Zero clears the previous target.
+          {:signal :cruise-set-speed :byte-count 8 :unit :miles-per-hour
+           :label "Cruise set speed" :group :cruise :decode #(nth % 7)}
           ;; Where a 2015 WRX's ECU has them. The fan came on 0.3 s after
           ;; the air conditioning was switched on; it has not been seen to
           ;; come on for a hot engine.

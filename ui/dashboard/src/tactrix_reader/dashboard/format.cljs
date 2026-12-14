@@ -10,6 +10,7 @@
    :percent "%"
    :kpa "bar"
    :km-per-hour "km/h"
+   :miles-per-hour "mph"
    :degrees "°"
    :grams-per-second "g/s"
    :volts "V"
@@ -32,6 +33,7 @@
   {:rpm 0
    ;; Broadcast speed is finer than polled speed's whole km/h.
    :km-per-hour 0
+   :miles-per-hour 0
    :percent 1
    :celsius 0
    :fahrenheit 0
