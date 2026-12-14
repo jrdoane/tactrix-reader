@@ -186,4 +186,6 @@
                :unknown)}
      {:id :door :label "Door open" :color :red :state (door-state signals)}
      {:id :parking-lights :label "Parking lights" :color :green :state (flag :parking-lights)}
-     {:id :headlights :label "Headlights" :color :green :state (flag :headlights)}]))
+     {:id :headlights :label "Headlights" :color :green :state (flag :headlights)}
+     {:id :cruise :label "Cruise" :color :green :state (flag :cruise-lamp)}
+     {:id :cruise-set :label "Cruise set" :color :green :state (flag :cruise-set-lamp)}]))

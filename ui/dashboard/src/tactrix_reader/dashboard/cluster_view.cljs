@@ -314,7 +314,15 @@
    :headlights
    [:<>
     [:path {:d "M13 6.5c4 0 6.5 2.5 6.5 5.5s-2.5 5.5-6.5 5.5z"}]
-    [:path {:d "M10 7.6l-6.5 2M10 11.2l-6.5 2M10 14.8l-6.5 2"}]]})
+    [:path {:d "M10 7.6l-6.5 2M10 11.2l-6.5 2M10 14.8l-6.5 2"}]]
+   :cruise
+   [:<>
+    [:path {:d "M4.5 17.5a8 8 0 1 1 15 0"}]
+    [:path {:d "M12 7v1.8M6.7 9.4l1.3 1.2M17.3 9.4L16 10.6"}]
+    [:path {:d "M12 15l3.6-4.2"}]
+    [:circle {:cx 12 :cy 15 :r 1.1}]]
+   :cruise-set
+   [:text {:x 12 :y 15.6 :text-anchor "middle"} "SET"]})
 
 (def ^:private lamp-states
   {:on "on" :off "off" :flashing "flashing" :unknown "no data"})

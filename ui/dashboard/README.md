@@ -74,7 +74,8 @@ does, dark in both themes:
 - Between them, the gear (N in neutral, R in reverse), small coolant and
   fuel gauges, and the outside and oil temperatures and the fuel economy.
 - Warning lamps: check engine (which flashes when the car's does), parking
-  brake, driver's seatbelt, door open, parking lights, and headlights. A
+  brake, driver's seatbelt, door open, parking lights, headlights, and the
+  cruise control's CRUISE and SET lamps. A
   lamp is dim while it is off or nothing has said, and its tooltip says
   which.
 

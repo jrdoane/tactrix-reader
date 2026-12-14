@@ -109,19 +109,21 @@
 
 (deftest lamps-are-unknown-until-something-says
   (is (= {:check-engine :unknown :parking-brake :unknown :seatbelt :unknown :door :unknown
-          :parking-lights :unknown :headlights :unknown}
+          :parking-lights :unknown :headlights :unknown :cruise :unknown :cruise-set :unknown}
          (states {} {}))))
 
 (deftest lamps-follow-the-signals
   (is (= {:check-engine :off :parking-brake :on :seatbelt :on :door :off
-          :parking-lights :on :headlights :off}
+          :parking-lights :on :headlights :off :cruise :on :cruise-set :off}
          (states {}
                  {:check-engine-lamp {:value :off}
                   :parking-brake {:value true}
                   :driver-seatbelt {:value :unbuckled}
                   :door-front-left {:value false}
                   :parking-lights {:value true}
-                  :headlights {:value false}})))
+                  :headlights {:value false}
+                  :cruise-lamp {:value true}
+                  :cruise-set-lamp {:value false}})))
   (testing "any open door lights the lamp"
     (is (= :on (:door (states {} {:door-front-left {:value false} :door-rear-right {:value true}})))))
   (testing "the check engine lamp flashes, and falls back to PID 01"
