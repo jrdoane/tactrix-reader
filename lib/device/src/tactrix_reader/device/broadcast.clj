@@ -124,7 +124,10 @@
           {:signal :pedal-travel :unit :percent :byte-count 1
            :label "Pedal travel" :group :driver
            :decode #(round-to 1 (/ (nth % 0) 2.55))}
-          ;; Read both requests directly, including during handover.
+          ;; Byte 4 is the pedal position the cruise control asks for, 0
+          ;; when it isn't, and byte 5 the one the torque request uses.
+          ;; Byte 5 is nearly always the larger of bytes 0 and 4, but not
+          ;; once in 2026-11-19-205110, so it is read rather than worked out.
           {:signal :cruise-pedal :unit :percent :byte-count 5
            :label "Cruise pedal request" :group :cruise
            :decode #(round-to 1 (/ (nth % 4) 2.55))}
@@ -161,14 +164,17 @@
            :decode (fn [[_ _ low high]] (torque (+ low (* 256 high))))}
           {:signal :fuel-cut :byte-count 8 :decode #(bit-test (nth % 7) 3)
            :label "Fuel cut" :group :engine :format :on-off}]
-   ;; Counts that carry over between drives: byte 3 steps when the engine
-   ;; starts, and byte 4 once coolant reaches 71 C after a cold start.
+   ;; The cruise bits are where a 2015 WRX's ECU has them, and moved as
+   ;; the cruise control was used in 2026-11-19-205110. b0.5-b0.7, the
+   ;; lever's other switches, have not moved yet.
    0x144 [{:signal :cruise-main-button :byte-count 1 :decode #(bit-test (nth % 0) 2)
            :label "Cruise main button" :group :cruise :format :pressed-released}
           {:signal :cruise-set-button :byte-count 1 :decode #(bit-test (nth % 0) 3)
            :label "Cruise set button" :group :cruise :format :pressed-released}
           {:signal :cruise-accelerate-button :byte-count 1 :decode #(bit-test (nth % 0) 4)
            :label "Cruise accelerate button" :group :cruise :format :pressed-released}
+          ;; Probable: the one long press recorded set it after 0.32 s,
+          ;; and a tap didn't.
           {:signal :cruise-accelerate-held :byte-count 2 :decode #(bit-test (nth % 1) 4)
            :label "Accelerate held (probable)" :group :cruise :format :on-off}
           {:signal :cruise-enabled :byte-count 7 :decode #(bit-test (nth % 6) 0)
@@ -183,6 +189,9 @@
           {:signal :available-torque :unit :newton-metres :byte-count 3
            :label "Available torque" :group :engine
            :decode #(round-to 1 (* 1.6 (nth % 2)))}
+          ;; Counts that carry over between drives: byte 3 steps when the
+          ;; engine starts, and byte 4 once coolant reaches 71 C after a
+          ;; cold start.
           {:signal :engine-starts :byte-count 4 :decode #(nth % 3)
            :label "Engine starts" :group :counters}
           {:signal :warm-up-cycles :byte-count 5 :decode #(nth % 4)
@@ -197,6 +206,9 @@
            :label "Parking lights" :group :driver :format :on-off}
           {:signal :headlights :byte-count 8 :decode #(bit-test (nth % 7) 3)
            :label "Headlights" :group :driver :format :on-off}
+          ;; Probable: set with the headlights for two stretches of
+          ;; 2026-11-19-205110, as a BRZ's high beams set it, but no note
+          ;; was kept of the stalk.
           {:signal :high-beams :byte-count 8 :decode #(bit-test (nth % 7) 4)
            :label "High beams (probable)" :group :driver :format :on-off}
           ;; Set for the 1.2-1.4 s of each sweep of the wipers, and clear
@@ -222,11 +234,13 @@
           {:signal :fuel-flow :unit :grams-per-second :byte-count 2
            :label "Fuel flow" :group :engine
            :decode (fn [[low high]] (round-to 3 (* 0.00072 (+ low (* 256 high)))))}
+          ;; The cruise and SET lamps, and the target speed, where a 2015
+          ;; WRX's ECU has them.
           {:signal :cruise-lamp :byte-count 6 :decode #(bit-test (nth % 5) 4)
            :label "Cruise lamp" :group :cruise :format :on-off}
           {:signal :cruise-set-lamp :byte-count 6 :decode #(bit-test (nth % 5) 5)
            :label "SET lamp" :group :cruise :format :on-off}
-          ;; This Impreza sends whole mph. Zero clears the previous target.
+          ;; Whole mph on this car, as the driver sets it; 0 with no target.
           {:signal :cruise-set-speed :byte-count 8 :unit :miles-per-hour
            :label "Cruise set speed" :group :cruise :decode #(nth % 7)}
           ;; Where a 2015 WRX's ECU has them. The fan came on 0.3 s after

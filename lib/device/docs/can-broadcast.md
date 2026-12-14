@@ -272,12 +272,6 @@ The dashboard's Bus tab colours those bits.
 | `:wheel-speeds` | `0D4`, four 16-bit LE values, 0.05625 km/h per bit | Map of `:front-left`, `:front-right`, `:rear-left`, `:rear-right` in km/h, in opendbc's order |
 | `:pedal-travel` | `140` byte 0 ÷ 2.55 | Percent of the byte's range; full pedal is about 45% on PID `5A` |
 | `:cruise-pedal`, `:effective-pedal` | `140` bytes 4 and 5 respectively ÷ 2.55 | Percent on the pedal travel scale |
-| `:cruise-main-button`, `:cruise-set-button`, `:cruise-accelerate-button` | `144` b0.2, b0.3, b0.4 | True while pressed |
-| `:cruise-accelerate-held` | `144` b1.4 | Probable long press |
-| `:cruise-enabled`, `:cruise-active`, `:cruise-override` | `144` b6.0, b6.1, b6.2 | Main switch on, speed control active, driver overriding with the pedal |
-| `:cruise-lamp`, `:cruise-set-lamp` | `360` b5.4, b5.5 | Cruise and SET indicators |
-| `:cruise-set-speed` | `360` byte 7 | Whole mph on this car, 0 when unset. See [Cruise control](#cruise-control) |
-| `:high-beams` | `152` b7.4 | Probable high beams |
 | `:clutch` | `140` b1.7 | Boolean, true while the clutch pedal is pressed |
 | `:ac-compressor` | `140` b1.6 | Boolean, true while the air conditioning's compressor is engaged |
 | `:accessory-load` | `140` b7.5 | Boolean; it set when the blower was switched on; see [Lights, blower, and air conditioning](#lights-blower-and-air-conditioning) |
@@ -285,6 +279,9 @@ The dashboard's Bus tab colours those bits.
 | `:requested-torque` | `141` bits 0-14 LE, minus 10000, 0.1 Nm per bit | Newton metres, what the pedal asks for |
 | `:engine-torque` | `141` bytes 2-3 LE, minus 10000, 0.1 Nm per bit | Newton metres, negative on the overrun |
 | `:fuel-cut` | `141` b7.3 | Boolean |
+| `:cruise-main-button`, `:cruise-set-button`, `:cruise-accelerate-button` | `144` b0.2, b0.3, b0.4 | True while pressed |
+| `:cruise-accelerate-held` | `144` b1.4 | Boolean; probably a long press |
+| `:cruise-enabled`, `:cruise-active`, `:cruise-override` | `144` b6.0, b6.1, b6.2 | Main switch on, speed control active, driver overriding with the pedal |
 | `:available-torque` | `144` byte 2, 1.6 Nm per bit | Newton metres, the most the engine can make at its present speed; see [A 2015 WRX's ECU](#a-2015-wrxs-ecu) |
 | `:engine-starts` | `144` byte 3 | Raw count, 0-255; see [Counters and fuel level](#counters-and-fuel-level) |
 | `:warm-up-cycles` | `144` byte 4 | Raw count, 0-255 |
@@ -292,11 +289,14 @@ The dashboard's Bus tab colours those bits.
 | `:reverse` | `152` b6.2 | Boolean |
 | `:parking-lights` | `152` b7.2 | Boolean, true with the light switch in either position |
 | `:headlights` | `152` b7.3 | Boolean, true with the light switch in its second position |
+| `:high-beams` | `152` b7.4 | Boolean; probably the high beams; see [Lighting bits](#lighting-bits-in-152-byte-7) |
 | `:wiper-sweep` | `152` b7.6 | Boolean, true for the 1.2-1.4 s of each sweep of the wipers; `:wipers`, a [derived signal](#derived-signals), holds it through the gaps |
 | `:fuel-gauge` | `156` byte 7 | Raw count, about 2.4% of the tank each: 35 at 97% and 15 at 51% |
 | `:fuel-sender` | `282` bits 0-11 LE | Raw count that rises as the tank empties, about 8 for each 1%: 97 at 98% and 483 at 51% |
 | `:driver-seatbelt` | `282` b5.0 | `:buckled` or `:unbuckled` |
 | `:fuel-flow` | `360` bytes 0-1 LE, about 0.00072 g/s per bit | Grams per second |
+| `:cruise-lamp`, `:cruise-set-lamp` | `360` b5.4, b5.5 | Cruise and SET indicators |
+| `:cruise-set-speed` | `360` byte 7 | Whole mph on this car, 0 when unset. See [Cruise control](#cruise-control-2026-11-19) |
 | `:radiator-fan` | `360` b6.4 | Boolean; seen only with the air conditioning on |
 | `:ac-request` | `360` b6.7 | Boolean, true while the air conditioning asks for its compressor. It comes and goes with the air conditioning left on; see [Lights, blower, and air conditioning](#lights-blower-and-air-conditioning) |
 | `:check-engine-lamp` | `361` b1 bits 5-7 | `:on` for 0, `:off` for 1, and `:flashing` for 4, which is the WRX's reading and hasn't been seen here |
@@ -1065,6 +1065,11 @@ parking lights and b7.3 the headlights, decoded as `:parking-lights` and
 `:headlights`. `04` alone hadn't been seen before. The daytime running
 lights (b7.1), the high beams, and the wipers are still untested.
 
+2026-11-19: b7.4 set with the headlights on for two stretches of
+`2026-11-19-205110`, at 567.65-582.37 s and 763.74-800.30 s, and not
+otherwise. Inference: the high beams, as on the BRZ, though no note was
+kept of the stalk. It is decoded as `:high-beams`, labelled probable.
+
 2026-11-18: **b7.6 is the wipers, one pulse for each sweep.**
 `2026-11-12-153032` was driven in the rain, as its driver said afterwards,
 and the bit pulsed 464 times in it, for 1.20-1.38 s each time (median
@@ -1396,12 +1401,16 @@ untested except where it says:
 | `282` byte 6 high nibble | A market or units code. 2 throughout here. |
 
 The cruise and lamp names agree with the leads above from other cars.
+2026-11-19: `2026-11-19-205110` bore out the cruise rows, but for b6.5
+and `144` b0.5-b0.7, which never moved; see
+[Cruise control](#cruise-control-2026-11-19).
 
 Other things it says that fit:
 
 - **`140` byte 5** is the pedal position the torque request uses: the
   pedal, or the cruise control's if that is higher. Here it equals byte 0
-  in 93-100% of frames.
+  in 93-100% of frames, and, with the cruise control asking for
+  something, the larger of bytes 0 and 4 in all but one.
 - **`144` b6.3** is a switch input the WRX's author couldn't name. Here it
   is the brake pedal.
 - **`152` b7.2 and b7.3** each add idle air, as an electrical load would.
@@ -1557,13 +1566,16 @@ Two things it adds about the engine's messages:
   then the hazard lights for five.
 - **Daytime running lights, high beams, and wipers** (`152` byte 7): see
   [Lighting bits](#lighting-bits-in-152-byte-7); those readings are
-  untested. The light switch's two positions have been tested.
+  untested. The light switch's two positions have been tested, and the
+  high beams fit b7.4 but are decoded as probable.
   2026-11-18: the wipers were found in a drive in the rain, and are
   decoded. Which stalk setting gives which pattern, the fast speed, and
   the washer are untested.
-- **Cruise control** was first seen in [the November 19 drive](#cruise-control).
-  Resume after cancellation and the meaning of b1.4 on other long presses
-  remain untested.
+- **Cruise control** was first used in
+  [the November 19 drive](#cruise-control-2026-11-19). Only the main,
+  SET, and accelerate buttons were pressed: `144` b0.5-b0.7, the lever's
+  other switches, never moved, so coast, resume, and cancel are untested,
+  as is whether b1.4 follows a long press of the other buttons.
 - **`144` bytes 3 and 4 and `156` byte 7:** see
   [Counters and fuel level](#counters-and-fuel-level); the readings there
   are inferences.
@@ -1869,30 +1881,33 @@ Two things that have no other place:
   (`152` b7.4), `0D2`, the doors, and `360` b6.5 and b6.6 never changed,
   and the lights read `0C` throughout.
 
-## Cruise control
+## Cruise control (2026-11-19)
 
-`2026-11-19-205110` contains three engagements. At 186.33 s the main
-button toggles cruise on. SET follows at 186.77 s at 113.5 km/h, and
-`360` byte 7 reads 71. Holding accelerate at 278.43–286.35 s raises it
-one step at a time to 80, where the car averages 127.7 km/h. The next
-two engagements start at 70 and 33. A tap at 1200.54 s raises 33 to 34.
-These values fit mph on this car. In all 27,756 frames the SET lamp
-agrees with a nonzero target. The decoder emits zero when the target clears.
+The cruise control was set three times in `2026-11-19-205110`, and
+switched off each time with the main button. At 186.33 s the main button
+switches it on, and SET follows at 186.77 s, at 113.5 km/h, with `360`
+byte 7 reading 71. Holding accelerate from 278.43 to 286.35 s raises
+that a step at a time to 80, where the car averages 127.7 km/h. The other
+two times it is set at 70 and 33, and a tap of accelerate at 1200.54 s
+raises 33 to 34. So the byte is the target in whole mph, and
+`:cruise-set-speed` is decoded in mph. It reads 0 with no target, and in
+all 27,756 `360` frames the SET lamp is on exactly when it isn't 0.
 
-The long press sets `144` b1.4 after 0.32 s and the tap leaves it clear.
-Only one long press was recorded. The button may also resume a stored
-speed, but this recording only demonstrates acceleration. The main and
-active flags are independent during shutdown. At 442.21 s the main
-flag clears while the active flag stays set until 442.33 s.
+The long press set `144` b1.4 after 0.32 s, and the tap didn't. Only one
+long press was recorded, so `:cruise-accelerate-held` is labelled
+probable. The main and active flags don't clear together: each of the
+three times it is switched off, the main flag clears with the press and
+the active flag 0.06-0.12 s later (at 442.21 s, 0.12 s).
 
-In 34,780 of 34,781 `140` frames with a nonzero cruise request, byte 5
-equals the larger of bytes 0 and 4. Decode byte 5 directly to preserve
-the exception. At 186.83 s the driver requests 64 counts and cruise
-requests 30. The effective request is 64 and `144` b6.2 is set.
+In 34,780 of the 34,781 `140` frames in which the cruise control asks for
+a pedal position (byte 4), byte 5 is the larger of that and the driver's
+(byte 0). Because of the one, `:effective-pedal` reads byte 5 rather than
+working it out. At 186.83 s, just after SET, the driver asks for 64 counts
+and the cruise control for 30; byte 5 reads 64, and `144` b6.2, the
+pedal overriding the cruise control, is set.
 
-The same drive has `152` b7.4 set at 567.65–582.37 s and 763.74–800.30 s
-with the headlights on. This fits the BRZ high-beam reading, though
-there is no independent record of the light switch positions.
+The drive also gave a reading of the high beams; see
+[Lighting bits](#lighting-bits-in-152-byte-7).
 
 ## Next recording
 
@@ -1918,7 +1933,8 @@ most of what's left:
    coast in neutral from highway speed on a level road, for the drag.
 
 Add to the first: the cruise control's buttons, and note which side each
-turn signal was on.
+turn signal was on. (2026-11-19: main, SET, and accelerate done; see
+item 13.)
 
 2026-11-11, for the names from the WRX:
 
@@ -1954,6 +1970,15 @@ clear. Still to do, and new:
     `141` b6.5's resume speed in each state from a single drive.
 12. The same lift from 2,000, 3,000, and 4,000 rpm in each of 2nd to
     5th, for the wait before the cut.
+
+2026-11-19: `2026-11-19-205110` did the cruise control part of the ninth;
+see [Cruise control](#cruise-control-2026-11-19). Still to do:
+
+13. With the cruise control set at a steady speed, with the times noted:
+    a tap and a hold of coast, a cancel, resume after the cancel, a tap
+    of the brake, and resume again, for `144` b0.5-b0.7 and b1.4. And the
+    high beams on and off, and flashed, with the lights on, for `152`
+    b7.4.
 
 The drive asked for here before has been made twice (2026-11-09), with PIDs
 `45`, `49`, `4C`, and `65`: it confirmed `140` byte 6's scale and the gear
