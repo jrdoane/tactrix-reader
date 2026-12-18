@@ -112,7 +112,7 @@ second. The drive has the same 24 IDs at the same rates.
 
 | ID | Period | DLC | opendbc name | Contents on this car |
 |---|---|---|---|---|
-| `002` | 10 ms | 8 | Steering | **Steering angle**; counter, checksum |
+| `002` | 10 ms | 8 | Steering | **Steering angle**; counter, checksum, bit that clears around cranking |
 | `0D0` | 20 ms | 8 | G_Sensor | **Steering angle**; yaw rate; lateral and longitudinal acceleration; an axle comparison updated every 60 m |
 | `0D1` | 20 ms | 4 | Brake_Pedal | **Vehicle speed**; brake pressure |
 | `0D2` | 20 ms | 8 | Brake_2 | The stability control's torque request and limit to the engine, never used: constant `00 00 FF FF`, but for one pulse of b5.5 |
@@ -127,7 +127,7 @@ second. The drive has the same 24 IDs at the same rates.
 | `282` | 50 ms | 8 | Dashlights | Fuel sender; driver's seatbelt; outside temperature; counter |
 | `360` | 50 ms | 8 | Engine_Temp | **Oil and coolant temperature, manifold pressure**; fuel flow; cruise lamps and target speed; A/C request and radiator fan; drive-cycle and steering-load flags |
 | `361` | 50 ms | 8 | | Gear; check engine lamp; barometric pressure; engine stopped; battery current and probably temperature; counter, parity |
-| `370` | 50 ms | 8 | Steering_Torque_2 | Steering torque, as in `371`; the assist's load on the engine; counter |
+| `370` | 50 ms | 8 | Steering_Torque_2 | Steering torque, probable steering activity, the assist's load on the engine, counter |
 | `371` | 20 ms | 8 | Steering_Torque | **Steering angle**; steering torque and assist |
 | `372` | 100 ms | 8 | | Counter and parity bit in byte 1 |
 | `374` | 1 s, and on change | 8 | BodyInfo | Each door open; b4.7 is b3.7 XOR any door open |
@@ -322,7 +322,7 @@ Confirmed from the frames alone, in all frames of both recordings:
   frame has an odd number of set bits across all eight data bytes. The bit
   that carries no data and flips to keep that true is `140` b7.7, `141`
   b5.6, `144` b1.0, `152` b0.3, `361` b1.4, and `372` b1.3.
-- **Rolling counters:** `002` byte 3 bits 1-3 (3 bits, bit 0 always set);
+- **Rolling counters:** `002` byte 3 bits 1-3 (3 bits, bit 0 [clears around cranking](#chassis-review-2026-12-18));
   `0D3` byte 6 (full byte); `140` byte 1 low nibble; `152` and `282` byte 1
   high nibble; `361` byte 4 low nibble; `370` byte 5 low nibble; `372`
   byte 1 high nibble; `6FA` byte 0 low nibble. Each increments by one per
@@ -810,6 +810,9 @@ BRZ logs: a rear-wheel-drive BRZ sends the same two fields, updated every
 60 m (59-61 m in 80% of 77 updates), with byte 5's low two bits extending
 byte 4's sign. So whatever the brake controller is watching for, it isn't
 particular to all-wheel drive.
+
+2026-12-18: [the difference between the two fields](#chassis-review-2026-12-18)
+tracks front minus rear travel at about 2 cm per count.
 
 **`0D2` b5.5** was set once in the seven recordings, in
 `2026-11-09-144943` from 438.5 s to 439.5 s: it set as the brake was
@@ -1589,14 +1592,15 @@ Two things it adds about the engine's messages:
 - **The yaw rate's scale,** which the wheels put 7% lower, the exact sum
   behind **`0D0` bytes 4-5,** and **`0D2` b5.5,** seen once (see
   [Speed, brakes, and chassis](#speed-brakes-and-chassis)).
-- **`002` byte 2** changes only as the engine starts.
+- **`002` byte 2** changes only as the engine starts. See also
+  [the timing of b3.0](#chassis-review-2026-12-18).
 - **`370` b7.7** is clear after the ignition comes on and sets once: 31 s
   after it (as the engine started), 83 s, and 226 s in the three
   recordings that caught it, flickering as it does in the last two.
   2026-11-18: it isn't timed from the ignition. In `2026-11-12-153032`
   it stayed clear until 814.2 s, 836 s after the ignition came on, and
   then set, flickering, while the car was reversing to park.
-  **`370` b3.6** flickers through every drive.
+  **`370` b3.6** appears to indicate [steering activity](#chassis-review-2026-12-18).
 - **`140` b7.5** was set once, for 1.9 s, cruising at 110 km/h in
   `2026-11-09-144943`. Nothing else changed with it. On the WRX it lets
   the idle air be raised for an accessory. 2026-11-11-200210: it sets with
@@ -1908,6 +1912,89 @@ pedal overriding the cruise control, is set.
 
 The drive also gave a reading of the high beams; see
 [Lighting bits](#lighting-bits-in-152-byte-7).
+
+## Chassis review (2026-12-18)
+
+The [reproduction script](../analysis/review_chassis.py) reads the 11
+local captures directly (4,561,806 received frames with IDs below `700`).
+Run `python3 -B analysis/review_chassis.py` from `lib/device` with Python
+3.10 or later. These are inferences for this car. The dashboard is unchanged.
+
+### Front minus rear travel in `0D0`
+
+The earlier axle comparison becomes much more precise if we subtract
+the fields. For bytes numbered from zero:
+
+```text
+word = byte4 + 256 * byte5
+high = word >> 10
+low  = signed_10_bit(word & 1023)
+front_minus_rear_cm ≈ 2 * (high - low)
+```
+
+This is the difference between the **mean travel of the two front wheels**
+and that of the two rear wheels over the preceding roughly 60 m. For
+example, high = 2 and low = −32 gives 68 cm more at the front. It is
+a value held until the next update. Summing it on each frame would count
+the same travel many times.
+
+To check it, take the `0D4` wheel speeds from one change of the word
+up to the next. A raw wheel count at 0.05625 km/h over 20 ms is 1/3200 m.
+So sum (FL + FR − RL − RR) / 6400 in metres and compare with the word
+at the **end** of the interval. Of 1,152 changes, omit the first in each
+of seven drives and 31 intervals outside 50–70 m of front travel. Repeated
+words can hide an update.
+
+| Drive | Intervals | Correlation | Mean absolute difference at 2 cm/count |
+|---|---:|---:|---:|
+| Oct 28 | 144 | 0.9673 | 0.86 cm |
+| Oct 29 | 45 | 0.9918 | 0.94 cm |
+| Oct 30 | 142 | 0.9977 | 0.96 cm |
+| Nov 9 14:49 | 96 | 0.9980 | 0.77 cm |
+| Nov 9 15:00 | 98 | 0.9898 | 0.86 cm |
+| Nov 12 | 191 | 0.9811 | 0.93 cm |
+| Nov 19 | 398 | 0.9925 | 0.86 cm |
+| All | 1,114 | 0.9941 | 0.88 cm |
+
+The pooled fit gives 1.972 cm/count with a 0.06 cm intercept. The simple
+2 cm scale agrees within 2 cm in 1,040 intervals. Restricting the comparison
+to differences of at most five counts still gives r = 0.896. Pairing each
+word with the next retained interval in its drive drops the overall r to
+0.452. Both measurements come from the car's wheel sensors, so this checks
+the encoding against reported wheel travel. The physical calibration,
+the meaning of each field alone and the controller's use of them are open.
+
+### Probable steering activity in `370` b3.6
+
+Two observations together predict when this bit sets:
+
+- The magnitude of signed `370` byte 4 (steering torque) is at least 24
+  raw counts, **or**
+- The steering angle in `371` (bytes 5–6, signed little-endian) changes
+  by at least 8 counts between the frames bracketing `370`. At about
+  0.027° per count and 20 ms per frame that is roughly 11°/s.
+
+Across 103,980 matches with 18–22 ms between the angle readings, the bit
+was set 24,059 times. Torque alone misses 7,807 classifications and
+motion alone 10,285. Combining them gives 433 false positives and 795
+false negatives (98.82% agreement). This explains why the bit can set
+even when torque reads zero. The thresholds were fitted on these data
+and use a subsequent frame. They approximate the bit's behaviour.
+The controller's exact thresholds and purpose are unknown.
+
+### `002` b3.0 clears around cranking
+
+The low bit of the counter byte is clear in 310 of 520,938 frames,
+in just two runs. Both enclose the entire `0D3` b1.6 starter pulse:
+
+| Drive | Time clear | Clears before starter bit sets | Returns after starter bit clears |
+|---|---:|---:|---:|
+| Oct 28 | 1.379 s | 75 ms | 184 ms |
+| Nov 12 | 1.719 s | 55 ms | 505 ms |
+
+This corrects the earlier claim that the bit was constant. The timing
+distinguishes it from a direct copy of the starter switch. Two starts
+leave its electrical meaning open.
 
 ## Next recording
 
