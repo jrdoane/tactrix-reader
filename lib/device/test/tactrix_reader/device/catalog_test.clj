@@ -22,6 +22,9 @@
            (:engine-rpm entries)))
     (is (= [{:part :lambda :unit :lambda}] (:parts (:wideband-oxygen-sensor-1-current entries))))
     (is (false? (:tile? (:monitor-status entries))))
+    ;; The fuel system shows DFCO while the fuel is cut.
+    (is (= {:signal :fuel-cut :text "DFCO"} (:override (:fuel-system-status entries))))
+    (is (every? (by-name :signal) (keep (comp :signal :override) (vals entries))))
     ;; A PID with no display entry is labelled from its name.
     (is (= {:kind :pid :name :absolute-load :pid 0x43 :label "Absolute load" :group :other :unit :percent}
            (:absolute-load entries)))

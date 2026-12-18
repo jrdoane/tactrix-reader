@@ -55,9 +55,10 @@
 (def pid-display
   "A shorter label than the PID's name gives, and the group it is shown in,
   by PID name. `:format` names how to show a value that reads better as
-  words, `:parts` picks what to show of a PID that decodes to a map, and
-  `:tile? false` keeps a PID out of the tiles because a display shows it
-  another way. A PID with no entry is labelled from its name and goes in
+  words, `:parts` picks what to show of a PID that decodes to a map,
+  `:override` gives a text to show while a signal is true, as an inferred
+  signal's does, and `:tile? false` keeps a PID out of the tiles because a
+  display shows it another way. A PID with no entry is labelled from its name and goes in
   `:other`."
   {:engine-rpm {:label "RPM" :group :air}
    :vehicle-speed {:label "Speed" :group :air}
@@ -76,8 +77,11 @@
    :intake-air-temp {:label "Intake air" :group :temperatures}
    :ambient-air-temp {:label "Ambient air" :group :temperatures}
    :catalyst-temp-bank-1-sensor-1 {:label "Catalyst" :group :temperatures}
-   ;; The Impreza has one fuel system.
-   :fuel-system-status {:label "Fuel system" :group :fuel :format :fuel-system}
+   ;; The Impreza has one fuel system. PID 03 reports a deceleration fuel
+   ;; cut only as open loop for load or deceleration, and is polled; `141`'s
+   ;; fuel cut bit says when the injectors are off, every 10 ms.
+   :fuel-system-status {:label "Fuel system" :group :fuel :format :fuel-system
+                        :override {:signal :fuel-cut :text "DFCO"}}
    :commanded-lambda {:label "Commanded λ" :group :fuel}
    :wideband-oxygen-sensor-1-current {:label "Measured λ" :group :fuel
                                       :parts [{:part :lambda :unit :lambda}]}
