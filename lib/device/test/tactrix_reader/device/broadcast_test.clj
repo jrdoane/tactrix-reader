@@ -57,9 +57,17 @@
       (is (:high-beams (decode 0x152 [0xF9 0x24 0 0 0 0 0 0x1C]))))
     ;; Frames from the 2026-10-28-drive recording, at 120 s in 5th gear at
     ;; about 101 km/h.
-    (is (= {:steering-angle -1.3} (decode 0x002 [0xFF 0xF3 0x70 0x03 0x65 0x00 0x00 0x00])))
-    (is (= {:yaw-rate 0.3 :lateral-acceleration -0.02 :longitudinal-acceleration -0.04}
+    (is (= {:steering-angle -1.3 :engine-starting false}
+           (decode 0x002 [0xFF 0xF3 0x70 0x03 0x65 0x00 0x00 0x00])))
+    ;; Bytes 4-5: 13 and 11, so 4 cm further at the front.
+    (is (= {:yaw-rate 0.3 :lateral-acceleration -0.02 :longitudinal-acceleration -0.04
+            :axle-travel-difference 4}
            (decode 0x0D0 [0xFC 0xFF 0x01 0x00 0x0B 0x34 0xFF 0x04])))
+    ;; Cranking at 4.5 s, and at 100-101 s, turning the wheel and then
+    ;; holding it with 22 counts of torque.
+    (is (:engine-starting (decode 0x002 [0xFE 0xF9 0x70 0x0C 0x73 0x00 0x00 0x00])))
+    (is (= {:steering-active true} (decode 0x370 [0x11 0x00 0x00 0x40 0xDD 0x00 0x00 0x80])))
+    (is (= {:steering-active false} (decode 0x370 [0x06 0x00 0x00 0x00 0xEA 0x05 0x00 0x80])))
     (is (= {:brake-pressure 0} (decode 0x0D1 [0x05 0x07 0x00 0x00])))
     (is (= {:brake false} (decode 0x0D3 [0x00 0x06 0xC0 0x0F 0x50 0x00 0x59])))
     (is (= {:wheel-speeds {:front-left 101.1 :front-right 101.1 :rear-left 101.0 :rear-right 101.0}}
@@ -94,7 +102,9 @@
     (is (= {:parking-brake false :reverse true :parking-lights false :headlights false
             :high-beams false :wiper-sweep false}
            (decode 0x152 [0xF9 0x04 0x00 0x00 0x00 0x00 0x04 0x02])))
-    (is (= {:yaw-rate -38.4 :lateral-acceleration -0.33 :longitudinal-acceleration 0.08}
+    ;; Bytes 4-5: 2 and -41, so 86 cm further at the front in the turn.
+    (is (= {:yaw-rate -38.4 :lateral-acceleration -0.33 :longitudinal-acceleration 0.08
+            :axle-travel-difference 86}
            (decode 0x0D0 [0xAD 0x0A 0x7A 0xFF 0xD7 0x0B 0xF0 0xF8])))
     (is (= {:gear 2 :requested-torque -26.0 :engine-torque -26.0 :fuel-cut true}
            (decode 0x141 [0x0C 0x26 0x0C 0x26 0x13 0x8C 0x42 0x08])))
@@ -221,6 +231,9 @@
     (is (= [0 0 0 0 0 0 0 0x08] (bits broadcast/inferred-signals 0x141 :signal :fuel-cut)))
     (is (= [0 0 0xFF 0xFF] (bits broadcast/inferred-signals 0x0D0 :signal :yaw-rate)))
     (is (= [0 0 0 0 0 0 0 0xFF] (bits broadcast/inferred-signals 0x0D0 :signal :longitudinal-acceleration)))
+    (is (= [0 0 0 0 0xFF 0xFF] (bits broadcast/inferred-signals 0x0D0 :signal :axle-travel-difference)))
+    (is (= [0 0 0 0x01] (bits broadcast/inferred-signals 0x002 :signal :engine-starting)))
+    (is (= [0 0 0 0x40] (bits broadcast/inferred-signals 0x370 :signal :steering-active)))
     (is (= [0 0 0 0 0 0xF0 0xFF] (bits broadcast/inferred-signals 0x361 :signal :battery-current)))
     ;; A value that is one of a few words.
     (is (= [0 0xE0] (bits broadcast/inferred-signals 0x361 :signal :check-engine-lamp)))

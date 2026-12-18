@@ -18,6 +18,7 @@
    :seconds "s"
    :minutes "min"
    :km "km"
+   :centimetres "cm"
    :g "g"
    :degrees-per-second "°/s"
    :milliamps "mA"
@@ -46,6 +47,7 @@
    :milliamps 3
    :grams-per-revolution 3
    :newton-metres 1
+   :centimetres 0
    :milliseconds 2
    :kilowatts 1
    :litres-per-100-km 1

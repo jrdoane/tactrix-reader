@@ -264,9 +264,11 @@ The dashboard's Bus tab colours those bits.
 | Signal | Encoding | Value |
 |---|---|---|
 | `:steering-angle` | `002` bytes 0-1, big-endian, signed, 0.1° per bit | Degrees, positive for a left turn |
+| `:engine-starting` | `002` b3.0, clear | Boolean, true for the 1.4-1.7 s around a start; probable, from two starts; see [`002` b3.0](#002-b30-clears-around-cranking) |
 | `:yaw-rate` | `0D0` bytes 2-3, signed LE, about 0.2865°/s (0.005 rad/s) per bit | Degrees per second, positive to the left |
 | `:lateral-acceleration` | `0D0` byte 6, signed, about 0.0204 g (0.2 m/s²) per bit | g, positive to the left; reads 0.02-0.04 at rest |
 | `:longitudinal-acceleration` | `0D0` byte 7, signed, about −0.0102 g (0.1 m/s²) per bit | g, positive when speeding up |
+| `:axle-travel-difference` | `0D0` bytes 4-5 LE: bits 10-15 less bits 0-9 (signed), about 2 cm per count | Centimetres the front wheels ran further than the rear over the last 60 m, held between updates; see [Front minus rear travel](#front-minus-rear-travel-in-0d0) |
 | `:brake-pressure` | `0D1` byte 2 | Raw count, 0-18 |
 | `:brake` | `0D3` b2.5 | Boolean |
 | `:wheel-speeds` | `0D4`, four 16-bit LE values, 0.05625 km/h per bit | Map of `:front-left`, `:front-right`, `:rear-left`, `:rear-right` in km/h, in opendbc's order |
@@ -303,6 +305,7 @@ The dashboard's Bus tab colours those bits.
 | `:barometer` | `361` byte 3, 0.4 kPa per bit, plus 13.2 | kPa |
 | `:engine-stopped` | `361` b4.5 | Boolean, true while the engine isn't turning |
 | `:battery-current` | `361` byte 5 high nibble plus byte 6, 12 bits LE, minus 2048 | Raw count, positive while the battery charges; see [Battery current and temperature](#battery-current-and-temperature-in-361) |
+| `:steering-active` | `370` b3.6 | Boolean; probably the wheel turning or being held against the assist; see [Steering activity](#probable-steering-activity-in-370-b36) |
 | `:door-front-left` | `374` b3.0 | Boolean, true while the driver's door is open |
 | `:door-front-right` | `374` b3.1 | Boolean, true while the front passenger door is open |
 | `:door-rear-right` | `374` b3.2 | Boolean, true while the rear passenger-side door is open |
@@ -805,6 +808,7 @@ to the first: about 2 when byte 4 is negative, and a count or two above
 byte 4 when it is positive (r² 0.91 for a fit to byte 4 and its size). Inference: the brake controller is watching for
 tyres of different sizes front and rear, which matters with all-wheel
 drive. The exact sum isn't pinned down, so neither field is decoded.
+2026-12-18: their difference is, as `:axle-travel-difference`.
 
 BRZ logs: a rear-wheel-drive BRZ sends the same two fields, updated every
 60 m (59-61 m in 80% of 77 updates), with byte 5's low two bits extending
@@ -1918,7 +1922,9 @@ The drive also gave a reading of the high beams; see
 The [reproduction script](../analysis/review_chassis.py) reads the 11
 local captures directly (4,561,806 received frames with IDs below `700`).
 Run `python3 -B analysis/review_chassis.py` from `lib/device` with Python
-3.10 or later. These are inferences for this car. The dashboard is unchanged.
+3.10 or later. These are inferences for this car. The three are decoded as
+`:axle-travel-difference`, `:steering-active`, and `:engine-starting`, so
+the dashboard shows them, the last two marked probable.
 
 ### Front minus rear travel in `0D0`
 

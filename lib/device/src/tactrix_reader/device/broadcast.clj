@@ -75,7 +75,8 @@
   signals are read as a 2015 WRX's ECU sends them and checked against the
   recordings. The lights, the accessory load, and the air conditioning's
   three come from 2026-11-11-200210, in which each was switched on in a
-  noted order. Scales marked
+  noted order. The axle comparison, steering activity, and engine starting
+  signals come from the chassis review of all the recordings. Scales marked
   approximate come from fits against quantities derived from other signals;
   see docs/can-broadcast.md. Unlike `broadcast-signals`, these are not
   confirmed against the PID that reports the same thing.
@@ -90,7 +91,11 @@
   {0x002 [{:signal :steering-angle :unit :degrees :byte-count 2
            :label "Steering angle" :group :driver :format :steering
            ;; Positive is a left turn, assuming opendbc's wheel order in 0D4.
-           :decode (fn [[high low]] (round-to 1 (* 0.1 (signed-word high low))))}]
+           :decode (fn [[high low]] (round-to 1 (* 0.1 (signed-word high low))))}
+          ;; Probable: byte 3 bit 0 is set but for 1.4-1.7 s around each of
+          ;; the two recorded starts, enclosing `0D3`'s starter bit.
+          {:signal :engine-starting :byte-count 4 :decode #(not (bit-test (nth % 3) 0))
+           :label "Engine starting (probable)" :group :engine :format :on-off}]
    0x0D0 [;; Approximate scales. Positive is to the left and forwards. The
           ;; yaw rate is 0.005 rad/s per bit, the lateral acceleration
           ;; 0.2 m/s2 per bit, and the longitudinal 0.1 m/s2 per bit, the
@@ -105,7 +110,18 @@
            :decode #(round-to 2 (* 0.0204 (signed-byte (nth % 6))))}
           {:signal :longitudinal-acceleration :unit :g :byte-count 8
            :label "Acceleration" :group :motion
-           :decode #(round-to 2 (* -0.0102 (signed-byte (nth % 7))))}]
+           :decode #(round-to 2 (* -0.0102 (signed-byte (nth % 7))))}
+          ;; Bytes 4-5 are two fields, updated every 60 m: the top 6 bits,
+          ;; and the low 10, signed. Their difference, at about 2 cm a
+          ;; count, is how much further the front wheels ran than the rear
+          ;; over the last 60 m, by the wheel speeds. Held between updates.
+          {:signal :axle-travel-difference :unit :centimetres :byte-count 6
+           :label "Front minus rear travel, 60 m" :group :wheels
+           :decode (fn [[_ _ _ _ low high]]
+                     (let [word (+ low (* 256 high))
+                           field (bit-and word 0x3FF)]
+                       (* 2 (- (bit-shift-right word 10)
+                               (if (> field 511) (- field 1024) field)))))}]
    0x0D1 [{:signal :brake-pressure :byte-count 3 :decode #(nth % 2)
            :label "Brake pressure" :group :driver :raw? true}]
    0x0D3 [{:signal :brake :byte-count 3 :decode #(bit-test (nth % 2) 5)
@@ -275,6 +291,11 @@
            :label "Battery current" :group :engine :raw? true
            :decode (fn [[_ _ _ _ _ low high]]
                      (- (+ (bit-shift-right low 4) (* 16 high)) 2048))}]
+   ;; Probable: set while the wheel is turned at about 11 degrees a second
+   ;; or more, or `370` byte 4's steering torque is 24 counts or more
+   ;; either way, which together agree with 98.8% of frames.
+   0x370 [{:signal :steering-active :byte-count 4 :decode #(bit-test (nth % 3) 6)
+           :label "Steering activity (probable)" :group :driver :format :on-off}]
    ;; True while the door is open. Front left is the driver's door.
    0x374 [{:signal :door-front-left :byte-count 4 :decode #(bit-test (nth % 3) 0)
            :label "Driver's door" :group :doors :format :open-closed}
